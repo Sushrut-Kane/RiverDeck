@@ -139,5 +139,28 @@ const reraisedRange = ctx.buildOpponentRange(villain, rangeGame, known);
 check('pot re-raise narrows range more than probe', reraisedRange.meanStrength > probeRange.meanStrength);
 check('large re-raise is labelled polarized', reraisedRange.label === 'polarized / very strong');
 
+// --- Fast evaluator agrees with the reference evaluator ---
+{
+  let mismatches = 0;
+  for (let t = 0; t < 4000; t++) {
+    const ids = [];
+    while (ids.length < 9) { const c = Math.floor(Math.random() * 52); if (!ids.includes(c)) ids.push(c); }
+    const cards = ids.map(c => C((c >> 2) + 2, c & 3));
+    const a = [cards[0], cards[1], ...cards.slice(4)];
+    const b = [cards[2], cards[3], ...cards.slice(4)];
+    if (Math.sign(cmp(ev(a), ev(b))) !== Math.sign(ctx.evaluateFast(a) - ctx.evaluateFast(b))) mismatches++;
+  }
+  check('fast evaluator orders hands exactly like evaluate7', mismatches === 0);
+}
+
+// --- Preflop table ranks starting hands sensibly ---
+{
+  const top = h => ctx.preflopTop(h);
+  check('aces are the best starting hand', top([C(14, 0), C(14, 1)]) < 0.01);
+  check('KK beats AKo', top([C(13, 0), C(13, 1)]) < top([C(14, 0), C(13, 1)]));
+  check('suited beats offsuit', top([C(14, 0), C(12, 0)]) < top([C(14, 0), C(12, 1)]));
+  check('7-2 offsuit is near the bottom', top([C(7, 0), C(2, 1)]) > 0.9);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

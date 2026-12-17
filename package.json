@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test-harness.js && node engine-test.js"
+    "test": "node test-harness.js && node engine-test.js",
+    "selfplay": "node selfplay.js 2000"
   },
   "keywords": [
     "poker",

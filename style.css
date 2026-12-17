@@ -489,12 +489,12 @@ input[type="range"]::-moz-range-thumb {
 .lobby-sub { margin: 2px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
 .lobby-btn { width: 100%; }
 .lobby-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
-.lobby-field input {
+.lobby-field input, .lobby-field select {
   padding: 13px; border-radius: 11px; border: 1px solid var(--panel-brd);
   background: #0b141c; color: var(--ink); font-size: 16px; font-weight: 700;
   letter-spacing: 0.02em;
 }
-.lobby-field input:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(242, 193, 78, 0.18); }
+.lobby-field input:focus, .lobby-field select:focus { outline: none; border-color: var(--gold-2); box-shadow: 0 0 0 3px rgba(242, 193, 78, 0.18); }
 .lobby-code-row { display: flex; gap: 8px; }
 .lobby-code-row input { flex: 1 1 auto; text-transform: uppercase; letter-spacing: 0.2em; font-weight: 800; }
 .lobby-mini {

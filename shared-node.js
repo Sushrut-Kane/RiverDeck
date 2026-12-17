@@ -39,6 +39,12 @@ module.exports = {
   // ai.js
   makePersonality: ctx.makePersonality,
   decideAction: ctx.decideAction,
+  describeAIDecision: ctx.describeAIDecision,
+  observeAction: ctx.observeAction,
+  observeHandEnd: ctx.observeHandEnd,
+  buildOpponentRange: ctx.buildOpponentRange,
+  evaluateFast: ctx.evaluateFast,
+  preflopTop: ctx.preflopTop,
   drawStrength: ctx.drawStrength,
   scaryBoardCard: ctx.scaryBoardCard,
   preflopPositionBias: ctx.preflopPositionBias

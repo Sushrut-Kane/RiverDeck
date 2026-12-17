@@ -83,12 +83,7 @@ function buildPlayers() {
     committed: 0,  // chips wagered across the whole hand (for side pots)
     raises: 0,     // bets/raises made this hand (read by opponents)
     calls: 0,      // calls made this hand (read by opponents)
-    tendencies: {
-      aggressiveAlpha: 1,
-      aggressiveBeta: 3,
-      continueAlpha: 1,
-      continueBeta: 1
-    },
+    tendencies: {}, // public betting stats the AIs learn (see observeAction in ai.js)
     folded: false,
     allIn: false,
     out: false,    // eliminated from the tournament
@@ -255,14 +250,7 @@ function recordHandAction(player, action, details) {
     isReraise: action === 'raise' && aggressiveThisStreet > 0
   };
   game.handActions.push(entry);
-  const tendency = player.tendencies;
-  if (tendency) {
-    const aggressive = action === 'bet' || action === 'raise';
-    if (aggressive) tendency.aggressiveAlpha++;
-    else tendency.aggressiveBeta++;
-    if (action === 'fold') tendency.continueBeta++;
-    else if (action !== 'check') tendency.continueAlpha++;
-  }
+  observeAction(player, entry, game);
 }
 
 function applyAction(player, decision) {
@@ -510,6 +498,7 @@ async function showdown() {
     for (const w of distributePot(pot, i, pots.length) || []) winners.add(w);
   });
   game.pot = 0;
+  observeHandEnd(game, true);
   render();
   finishHand();
   flashWinners([...winners]);
@@ -520,6 +509,7 @@ function endByFolds() {
   winner.chips += game.pot;
   log(`${winner.name} wins ${game.pot} — everyone else folded.`);
   game.pot = 0;
+  observeHandEnd(game, false);
   render();
   finishHand();
   flashWinners([winner]);
@@ -684,13 +674,7 @@ function clearLog() {
 }
 
 function recordAIDecision(player, decision) {
-  const equity = Math.round((decision.equity || 0) * 100);
-  const potOdds = decision.potOdds === undefined ? '' : `, price ${Math.round(decision.potOdds * 100)}%`;
-  const position = decision.position > 0.02 ? 'in position' : decision.position < -0.02 ? 'out of position' : 'neutral position';
-  game.aiDecisionLog.unshift(
-    `${player.name} (${player.personality.label}) ${decision.action}s: ${decision.reason}; ` +
-    `equity ${equity}%${potOdds}; ${position}; ranges ${decision.ranges || 'unread'}.`
-  );
+  game.aiDecisionLog.unshift(describeAIDecision(player, decision));
   game.aiDecisionLog.length = Math.min(game.aiDecisionLog.length, 12);
 }
 
@@ -936,6 +920,8 @@ function wireControls() {
 
 // Offline "vs AI" game, launched from the lobby's start screen.
 function startSolo() {
+  const pick = document.getElementById('lobby-difficulty');
+  game.aiLevel = (pick && pick.value) || 'normal';
   newGame();
 }
 window.startSolo = startSolo;

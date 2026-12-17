@@ -223,5 +223,107 @@ function totalChips(room) {
   check('a beaten hand mucks (stays hidden)', view.players[1].hole === null);
 }
 
+// --- Unpredictability, discipline, and learning ------------------------------
+{
+  const C = (rank, suit) => ({ rank, suit });
+  const mkSeat = (id, over) => Object.assign({
+    id, name: 'P' + id, chips: 2000, bet: 0, committed: 0, hole: [], folded: false, out: false, allIn: false,
+    personality: shared.makePersonality(id), tendencies: {}
+  }, over || {});
+  const act = (playerId, street, board, action, size) => ({
+    playerId, street, board, action, paid: 0, toCall: action === 'call' ? 1 : 0, potBefore: 100, size: size || 0, isReraise: false
+  });
+  const percentile = (hole, board) => {
+    const used = new Set([...hole, ...board].map(c => c.rank * 4 + c.suit));
+    const mine = shared.evaluateFast([...hole, ...board]);
+    const deck = [];
+    for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++) if (!used.has(r * 4 + s)) deck.push(C(r, s));
+    let below = 0, n = 0;
+    for (let i = 0; i < deck.length; i++) for (let j = i + 1; j < deck.length; j++) {
+      const v = shared.evaluateFast([deck[i], deck[j], ...board]);
+      below += v < mine ? 1 : v === mine ? 0.5 : 0; n++;
+    }
+    return below / n;
+  };
+
+  // River after betting flop and turn, checked to: the betting range must
+  // contain real bluffs, so a third barrel is not a giveaway.
+  const river = [C(13, 0), C(8, 1), C(4, 2), C(2, 3), C(9, 0)];
+  let bets = 0, bluffs = 0, strongBets = 0;
+  for (let i = 0; i < 160; i++) {
+    const deck = [];
+    for (let s = 0; s < 4; s++) for (let r = 2; r <= 14; r++) if (!river.some(c => c.rank === r && c.suit === s)) deck.push(C(r, s));
+    const a = deck.splice(Math.floor(Math.random() * deck.length), 1)[0];
+    const b = deck.splice(Math.floor(Math.random() * deck.length), 1)[0];
+    const hero = mkSeat(0, { hole: [a, b], personality: shared.makePersonality(1) });
+    const villain = mkSeat(1);
+    const game = {
+      players: [hero, villain], community: river.slice(), stage: 'River', currentBet: 0, pot: 300,
+      bigBlind: 20, minRaise: 20, seatOrder: [0, 1], dealerIndex: 0, bbIndex: 1, sbIndex: 0,
+      handActions: [
+        act(0, 'Pre-Flop', [], 'raise'), act(1, 'Pre-Flop', [], 'call', 0.5),
+        act(1, 'Flop', river.slice(0, 3), 'check'), act(0, 'Flop', river.slice(0, 3), 'bet', 0.5), act(1, 'Flop', river.slice(0, 3), 'call', 0.5),
+        act(1, 'Turn', river.slice(0, 4), 'check'), act(0, 'Turn', river.slice(0, 4), 'bet', 0.66), act(1, 'Turn', river.slice(0, 4), 'call', 0.66),
+        act(1, 'River', river.slice(), 'check')
+      ]
+    };
+    const d = shared.decideAction(hero, game);
+    if (d.action === 'raise') {
+      bets++;
+      const pct = percentile(hero.hole, river);
+      if (pct < 0.4) bluffs++;
+      if (pct > 0.85) strongBets++;
+    }
+  }
+  check('river barrels include bluffs', bluffs >= 3 && bluffs / Math.max(1, bets) >= 0.08);
+  check('river barrels include value', strongBets >= 3);
+
+  // Never folds the nuts to a river bet.
+  let nutFolds = 0;
+  for (let i = 0; i < 25; i++) {
+    const hero = mkSeat(0, { hole: [C(11, 0), C(10, 0)] });
+    const villain = mkSeat(1, { bet: 150, committed: 250 });
+    hero.committed = 100;
+    const board = [C(14, 0), C(13, 0), C(12, 0), C(2, 1), C(3, 2)];
+    const game = {
+      players: [hero, villain], community: board, stage: 'River', currentBet: 150, pot: 350,
+      bigBlind: 20, minRaise: 150, seatOrder: [0, 1], dealerIndex: 0, bbIndex: 1, sbIndex: 0,
+      handActions: [act(1, 'River', board, 'bet', 0.75)]
+    };
+    if (shared.decideAction(hero, game).action === 'fold') nutFolds++;
+  }
+  check('never folds the nuts', nutFolds === 0);
+
+  // Pure air into four opponents who all checked: almost never bluffs.
+  let airBets = 0;
+  for (let i = 0; i < 60; i++) {
+    const flop = [C(13, 0), C(9, 2), C(4, 3)];
+    const players = [mkSeat(0, { hole: [C(7, 1), C(2, 3)] }), mkSeat(1), mkSeat(2), mkSeat(3), mkSeat(4)];
+    const game = {
+      players, community: flop, stage: 'Flop', currentBet: 0, pot: 100, bigBlind: 20, minRaise: 20,
+      seatOrder: [0, 1, 2, 3, 4], dealerIndex: 0, sbIndex: 1, bbIndex: 2,
+      handActions: [
+        act(3, 'Pre-Flop', [], 'call'), act(4, 'Pre-Flop', [], 'call'), act(0, 'Pre-Flop', [], 'call'),
+        act(1, 'Pre-Flop', [], 'call'), act(2, 'Pre-Flop', [], 'check'),
+        act(1, 'Flop', flop, 'check'), act(2, 'Flop', flop, 'check'), act(3, 'Flop', flop, 'check'), act(4, 'Flop', flop, 'check')
+      ]
+    };
+    if (shared.decideAction(players[0], game).action === 'raise') airBets++;
+  }
+  check('rarely bluffs air into four opponents', airBets <= 6);
+
+  // Learns from SHOWN bluffs only.
+  const board = [C(13, 0), C(8, 1), C(4, 2), C(2, 3), C(9, 0)];
+  const bluffer = mkSeat(1, { hole: [C(6, 1), C(3, 1)], shown: true });
+  const mucker = mkSeat(2, { hole: [C(7, 1), C(5, 3)], shown: false });
+  const g = {
+    players: [bluffer, mucker], community: board,
+    handActions: [act(1, 'River', board, 'bet', 0.8), act(2, 'River', board, 'bet', 0.8)]
+  };
+  shared.observeHandEnd(g, true);
+  check('a shown river bluff is remembered', bluffer.tendencies.stats.bluffShown.k > 0.9);
+  check('a mucked hand teaches nothing about bluffs', !mucker.tendencies.stats.bluffShown);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

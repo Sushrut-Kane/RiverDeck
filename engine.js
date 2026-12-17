@@ -57,6 +57,7 @@ function createRoom(code, opts = {}) {
     createdAt: Date.now(),
     tableSize: Math.min(6, Math.max(2, opts.tableSize || 6)),
     fillAI: opts.fillAI !== false,
+    aiLevel: opts.aiLevel in { easy: 1, normal: 1, hard: 1 } ? opts.aiLevel : 'normal',
     humans: [],          // lobby membership: { token, name }
     players: [],         // seats once the game starts
     phase: 'lobby',      // lobby | hand | handover | gameover
@@ -151,7 +152,7 @@ function makeSeat(id, kind, name, token) {
   return {
     id, name, kind, token: token || null,
     chips: START_CHIPS, hole: [], bet: 0, committed: 0, raises: 0, calls: 0,
-    tendencies: { aggressiveAlpha: 1, aggressiveBeta: 3, continueAlpha: 1, continueBeta: 1 },
+    tendencies: {},
     folded: false, allIn: false, out: false, hasActed: false,
     lastAction: '', bestScore: null,
     personality: kind === 'ai' ? shared.makePersonality(id) : null
@@ -320,7 +321,7 @@ function recordHandAction(room, player, action, details) {
   const aggressiveThisStreet = room.handActions.filter(
     e => e.street === room.stage && (e.action === 'bet' || e.action === 'raise')
   ).length;
-  room.handActions.push({
+  const entry = {
     playerId: player.id,
     street: room.stage,
     board: room.community.slice(),
@@ -330,14 +331,9 @@ function recordHandAction(room, player, action, details) {
     potBefore,
     size: details.paid / potBefore,
     isReraise: action === 'raise' && aggressiveThisStreet > 0
-  });
-  const t = player.tendencies;
-  if (t) {
-    const aggressive = action === 'bet' || action === 'raise';
-    if (aggressive) t.aggressiveAlpha++; else t.aggressiveBeta++;
-    if (action === 'fold') t.continueBeta++;
-    else if (action !== 'check') t.continueAlpha++;
-  }
+  };
+  room.handActions.push(entry);
+  shared.observeAction(player, entry, room);
 }
 
 // Turn a raw client/AI intent into a legal decision for this seat.
@@ -421,13 +417,7 @@ function resetBetsForNewStreet(room) {
 }
 
 function recordAIDecision(room, player, decision) {
-  const equity = Math.round((decision.equity || 0) * 100);
-  const potOdds = decision.potOdds === undefined ? '' : `, price ${Math.round(decision.potOdds * 100)}%`;
-  const position = decision.position > 0.02 ? 'in position' : decision.position < -0.02 ? 'out of position' : 'neutral position';
-  room.aiDecisionLog.unshift(
-    `${player.name} (${player.personality.label}) ${decision.action}s: ${decision.reason}; ` +
-    `equity ${equity}%${potOdds}; ${position}; ranges ${decision.ranges || 'unread'}.`
-  );
+  room.aiDecisionLog.unshift(shared.describeAIDecision(player, decision));
   room.aiDecisionLog.length = Math.min(room.aiDecisionLog.length, 12);
 }
 
@@ -582,6 +572,7 @@ function showdown(room) {
     const pots = buildPots(room);
     pots.forEach((pot, i) => distributePot(room, pot, i, pots.length));
     room.pot = 0;
+    shared.observeHandEnd(room, true);
     settleHandEnd(room);
   }, SHOWDOWN_REVEAL);
 }
@@ -592,6 +583,7 @@ function endByFolds(room) {
   log(room, `${winner.name} wins ${room.pot} — everyone else folded.`);
   room.pot = 0;
   room.activeIndex = -1;
+  shared.observeHandEnd(room, false);
   settleHandEnd(room);
 }
 

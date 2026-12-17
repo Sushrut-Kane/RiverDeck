@@ -23,16 +23,29 @@ run the tiny server to play with friends.
   dealt once and never changed or peeked at.
 - **Real hand evaluation** — every ranking from high card to straight flush,
   with correct kickers, split pots, and the Ace-low "wheel" straight.
-- **Range-aware, card-based AI** — each opponent estimates equity with a
-  Monte-Carlo rollout of its actual hole cards, weighted by other players'
-  public action history, bet sizes, position, and real pot odds. It is never
-  nudged to make you win or lose.
+- **Range-aware, hard-to-read AI** — each opponent models every other player's
+  1,326 possible holdings from their public betting and learned tendencies
+  (VPIP, PFR, 3-bet, fold-to-bet, aggression, and bluffs *shown* at showdown),
+  then runs a Monte-Carlo rollout that deals opponents hands from those ranges.
+  Fold / call / bet / raise are scored by expected value: fold equity, equity
+  when called, position, implied and reverse-implied odds, stack-to-pot ratio,
+  side-pot caps, and ICM pressure late in the tournament.
+- **Balanced, unpredictable betting** — bets mix value and bluffs in the right
+  ratio for their size (more bluffs on earlier streets, fewer into a crowd), strong
+  hands sometimes check to trap, and value and bluffs use the same bet sizes. A
+  bet no longer means "the AI has it". Bluffs prefer missed draws and nut blockers,
+  and barrels follow a multi-street plan.
+- **Real preflop ranges** — a 169-hand equity table drives position-based opening,
+  3-bet/4-bet, blind-defence and squeeze ranges, plus Nash-style push/fold when short.
 - **Distinct table personalities** — tight-aggressive, loose-aggressive,
   calling-station, maniac, and tricky-regular opponents use the same fair card
-  information but make meaningfully different strategic choices.
+  information but differ in looseness, aggression, bluffing, calling, trapping and
+  how hard they exploit you. Big losses can briefly put them on tilt.
+- **Difficulty levels** — Easy / Normal / Hard change how carefully the AI thinks
+  (rollout budget, how much it learns from you), never what it can see.
 - **Explainable decisions** — expand **Developer: AI decisions** under the
-  table to inspect each AI's estimated equity, pot price, position, and read
-  of the remaining ranges.
+  table to inspect each AI's equity, pot price, fold equity, the EV of every
+  option it considered, and its read of each opponent's range.
 - **Complete betting rules** — blinds, four streets, check / call / bet / raise /
   fold, all-in with correct **side pots**, dealer-button rotation, and elimination
   down to one winner.
@@ -51,13 +64,17 @@ server** (`server.js`) that uses only Node's built-in modules.
 | `style.css`    | All styling (mobile-first, responsive) |
 | `deck.js`      | Cards, fair 52-card deck, unbiased shuffle |
 | `evaluator.js` | 5- and 7-card hand ranking |
-| `ai.js`        | Equity-based opponent decisions |
+| `ai.js`        | Opponent AI: ranges, equity, EV, balanced strategy |
 | `cards-ui.js`  | Shared card dealing / reveal animations |
 | `game.js`      | Offline game engine + rendering |
 | `online.js`    | Lobby + online table (client) |
 | `server.js`    | Tiny HTTP + JSON API server for online rooms |
 | `engine.js`    | Server-side multiplayer poker engine |
 | `shared-node.js` | Loads `deck`/`evaluator`/`ai` for the server, unchanged |
+| `selfplay.js`  | AI-vs-AI benchmark: win rates, styles, predictability |
+
+Run the tests with `npm test`, and benchmark the AI with `npm run selfplay`
+(or `node selfplay.js 3000 hard`).
 
 ## Run locally
 
@@ -138,7 +155,8 @@ Riverdeck's whole point is honesty:
   reordered mid-hand.
 - No player — including every AI — can see another player's hole cards or the
   undealt deck.
-- Opponent decisions come purely from **hand equity + pot odds**, so outcomes are
+- Opponent decisions come from **their own cards, the public betting, and hands
+  actually shown at showdown** (mucked hands stay secret), so outcomes are
   neither rigged for nor against you.
 - **Online, the server sends each player only their own hole cards** — never
   anyone else's — until showdown, so the same fairness holds across the network.
